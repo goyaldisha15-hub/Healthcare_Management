@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 
+let TOKEN = '', ROLE = ''
+const can = (...r) => r.includes(ROLE)
+
 async function api(url, method = 'GET', body) {
   const r = await fetch('/api' + url, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(TOKEN && { Authorization: 'Bearer ' + TOKEN }) },
     body: body ? JSON.stringify(body) : undefined,
   })
   const data = await r.json().catch(() => ({}))
@@ -27,7 +30,8 @@ const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good mor
 const money = (n) => '₹' + Number(n).toLocaleString('en-IN')
 const dash = (v) => (v === null || v === undefined || v === '' ? '—' : v)
 
-function Table({ cols, rows, onRowClick }) {
+function Table({ cols: allCols, rows, onRowClick }) {
+  const cols = allCols.filter(Boolean)
   if (!rows.length) return <p>Nothing here yet.</p>
   return (
     <table>
@@ -142,14 +146,17 @@ function PatientProfile({ id, onSaved }) {
       </form>
       <Msg m={m} />
       <p className="muted">Every update is written to audit_log by the trg_patient_audit trigger.</p>
+      {d.access.clinical && <>
       <h4>Medical history</h4>
       <Table rows={d.history} cols={[col('Date', 'appt_date'), col('Doctor', 'doctor'), col('Department', 'dept_name'), col('Symptoms', 'symptoms'), col('Diagnosis', 'diagnosis')]} />
       <h4>Diagnostic tests</h4>
       <Table rows={d.tests} cols={[col('Date', 'appt_date'), col('Test', 'test_name'), col('Status', 'status'), col('Result', 'result')]} />
       <h4>Prescriptions</h4>
       <Table rows={d.meds} cols={[col('Date', 'appt_date'), col('Medicine', 'med_name'), col('Dosage', 'dosage'), col('Frequency', 'frequency'), col('Days', 'duration_days'), col('Qty', 'quantity')]} />
-      <h4>Bills</h4>
-      <Table rows={d.bills} cols={[col('Bill', 'bill_id', (r) => '#' + r.bill_id), col('Date', 'bill_date'), col('Total', 'total_amount', (r) => money(r.total_amount)), col('Status', 'status', badge('status'))]} />
+      </>}
+      {d.access.billing && <><h4>Bills</h4>
+      <Table rows={d.bills} cols={[col('Bill', 'bill_id', (r) => '#' + r.bill_id), col('Date', 'bill_date'), col('Total', 'total_amount', (r) => money(r.total_amount)), col('Status', 'status', badge('status'))]} /></>}
+      {!d.access.clinical && <p className="muted">Clinical details are hidden for your role.</p>}
     </div>
   )
 }
@@ -187,6 +194,15 @@ function Patients() {
       {sel && <PatientProfile key={sel.patient_id} id={sel.patient_id} onSaved={reload} />}
     </Page>
   )
+}
+
+function RescheduleCell({ r, onDone }) {
+  const [d, setD] = useState(r.appt_date)
+  const [t, setT] = useState(String(r.appt_time).slice(0, 5))
+  const go = async () => {
+    try { await api(`/appointments/${r.appt_id}/reschedule`, 'POST', { appt_date: d, appt_time: t }); onDone() } catch (err) { alert(err.message) }
+  }
+  return <span className="inl"><input type="date" value={d} onChange={(e) => setD(e.target.value)} /><input type="time" value={t} onChange={(e) => setT(e.target.value)} /><button type="button" className="btn small" onClick={go}>Move</button></span>
 }
 
 function Appointments() {
@@ -229,7 +245,8 @@ function Appointments() {
         <label>Date<input type="date" value={flt.date} onChange={(e) => setFlt({ ...flt, date: e.target.value })} /></label>
         <button type="button" className="ghost" onClick={() => setFlt({ status: '', doctor: '', date: '' })}>Clear</button></form></div>
       <div className="card">{list && <Table rows={shown} cols={[col('Date', 'appt_date'), col('Time', 'appt_time'), col('Patient', 'patient'), col('Doctor', 'doctor'), col('Reason', 'reason'),
-        col('Record', 'appt_id', (r) => <button className="btn small" onClick={() => setOpen(r)}>Open record</button>),
+        can('admin', 'reception') && col('Reschedule', 'appt_id', (r) => (r.status === 'Scheduled' ? <RescheduleCell r={r} onDone={reload} /> : '—')),
+        can('admin', 'doctor') && col('Record', 'appt_id', (r) => <button className="btn small" onClick={() => setOpen(r)}>Open record</button>),
         col('Status', 'status', (r) => (
           <select value={r.status} onChange={(e) => setStatus(r.appt_id, e.target.value)}>
             {['Scheduled', 'Completed', 'Cancelled', 'No-Show'].map((s) => <option key={s}>{s}</option>)}
@@ -305,7 +322,7 @@ function Medicines() {
   return (
     <Page title="Medicines" error={error} ready={meds}>
       <div className="card">{meds && <Table rows={meds} cols={[col('Medicine', 'med_name'), col('Unit price', 'unit_price', (r) => money(r.unit_price)),
-        col('In stock', 'stock_qty', (r) => <span className={r.stock_qty < 50 ? 'low' : ''}>{r.stock_qty}{r.stock_qty < 50 ? ' (low)' : ''}</span>), col('Restock', 'med_id', (r) => <RestockCell r={r} onSaved={reload} />)]} />}</div>
+        col('In stock', 'stock_qty', (r) => <span className={r.stock_qty < 50 ? 'low' : ''}>{r.stock_qty}{r.stock_qty < 50 ? ' (low)' : ''}</span>), can('admin') && col('Restock', 'med_id', (r) => <RestockCell r={r} onSaved={reload} />)]} />}</div>
     </Page>
   )
 }
@@ -368,6 +385,26 @@ function Consultation({ appt, onBack }) {
   )
 }
 
+function AcidDemo() {
+  const [r, setR] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    setBusy(true)
+    try { setR(await api('/demo/atomicity', 'POST')) } catch (err) { setR({ error: err.message }) }
+    setBusy(false)
+  }
+  return (
+    <div className="card"><h3>Atomicity demo (transaction rollback)</h3>
+      <p className="muted">Starts a transaction, inserts a prescription, then prescribes more medicine than the stock allows. The trigger rejects the row and the whole transaction is rolled back.</p>
+      <button className="btn" onClick={run} disabled={busy}>Run demo</button>
+      {r?.error && <p className="err">{r.error}</p>}
+      {r?.before && <>
+        <Table rows={[{ step: 'Before the transaction', ...r.before }, { step: 'Inside the transaction (after insert)', ...r.during }, { step: 'After ROLLBACK', ...r.after }]} cols={[col('Step', 'step'), col('Prescriptions', 'prescriptions'), col('Aspirin stock', 'stock')]} />
+        <p className="err">Trigger message: {r.trigger}</p></>}
+    </div>
+  )
+}
+
 function Reports() {
   const [d, , error] = useLoad('/reports')
   const [ex] = useLoad('/explain')
@@ -390,6 +427,7 @@ function Reports() {
           <div className="card"><h3>Outstanding dues</h3>
             <Table rows={d.dues} cols={[col('Patient', 'patient'), col('Bill', 'bill_id', (r) => '#' + r.bill_id), col('Balance due', 'balance_due', (r) => money(r.balance_due))]} /></div>
         </div>
+        <AcidDemo />
         {ex && <div className="card"><h3>Query optimization: EXPLAIN</h3><p className="muted">Doctor schedule query, run without any index and then with idx_appt_doctor_date</p>
           <h4>Without index</h4><Table rows={ex.noIndex} cols={[col('Access type', 'type'), col('Index used', 'key'), col('Rows examined', 'rows'), col('Extra', 'extra')]} />
           <h4>With index</h4><Table rows={ex.withIndex} cols={[col('Access type', 'type'), col('Index used', 'key'), col('Rows examined', 'rows'), col('Extra', 'extra')]} /></div>}
@@ -441,21 +479,52 @@ const tabs = { Dashboard, Patients, Doctors, Appointments, Billing, Medicines, R
 
 const ICON = { Dashboard: '📊', Patients: '🧑', Appointments: '📅', Visits: '🩺', Billing: '💳', Medicines: '💊', Reports: '📈', Doctors: '👨‍⚕️' }
 
+const ROLE_TABS = {
+  admin: ['Dashboard', 'Patients', 'Doctors', 'Appointments', 'Billing', 'Medicines', 'Reports'],
+  doctor: ['Dashboard', 'Patients', 'Appointments', 'Medicines'],
+  reception: ['Dashboard', 'Patients', 'Doctors', 'Appointments'],
+  billing: ['Dashboard', 'Patients', 'Billing', 'Medicines'],
+}
+
+function Login({ onLogin }) {
+  const [f, setF] = useState({ username: '', password: '' })
+  const [err, setErr] = useState('')
+  const submit = async (e) => {
+    e.preventDefault()
+    try { const r = await api('/login', 'POST', f); TOKEN = r.token; ROLE = r.user.role; onLogin(r.user) }
+    catch (x) { setErr(x.message) }
+  }
+  return (
+    <div className="login"><form className="card" onSubmit={submit}>
+      <h2>MediTrack</h2><p className="muted">Sign in to continue</p>
+      <label>Username<input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} required autoFocus /></label>
+      <label>Password<input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></label>
+      <button className="btn">Sign in</button>
+      {err && <p className="err">{err}</p>}
+    </form></div>
+  )
+}
+
 export default function App() {
+  const [user, setUser] = useState(null)
   const [tab, setTab] = useState('Dashboard')
-  const View = tabs[tab]
+  if (!user) return <Login onLogin={setUser} />
+  const names = ROLE_TABS[user.role]
+  const View = tabs[names.includes(tab) ? tab : names[0]]
+  const active = names.includes(tab) ? tab : names[0]
+  const logout = () => { TOKEN = ''; ROLE = ''; setUser(null); setTab('Dashboard') }
   return (
     <div className="layout">
       <nav>
         <h1><span className="logo">✚</span> MediTrack</h1>
-        {Object.keys(tabs).map((t) => (
-          <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}><span>{ICON[t]}</span>{t}</button>
+        {names.map((t) => (
+          <button key={t} className={t === active ? 'on' : ''} onClick={() => setTab(t)}><span>{ICON[t]}</span>{t}</button>
         ))}
         <small>Healthcare record system</small>
       </nav>
       <div className="content">
-        <div className="topbar"><span>Hospital management</span></div>
-        <main><View key={tab} /></main>
+        <div className="topbar"><span>{user.name} <span className="badge role">{user.role}</span></span><button className="ghost" onClick={logout}>Sign out</button></div>
+        <main><View key={active} /></main>
       </div>
     </div>
   )
