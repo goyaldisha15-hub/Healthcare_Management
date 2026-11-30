@@ -18,6 +18,53 @@ const h = (fn) => async (req, res) => {
 };
 const q = async (sql, args = []) => (await db.query(sql, args))[0];
 
+// ---------------- authentication (salted scrypt passwords, HS256 token) ----------------
+const crypto = require('crypto');
+const SECRET = process.env.JWT_SECRET || 'meditrack-dev-secret';
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const sign = (payload) => {
+  const body = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ ...payload, exp: Math.floor(Date.now() / 1000) + 8 * 3600 });
+  return body + '.' + crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
+};
+const verifyToken = (tok) => {
+  const [hd, pl, sg] = (tok || '').split('.');
+  if (!sg) return null;
+  const ok = crypto.createHmac('sha256', SECRET).update(hd + '.' + pl).digest('base64url');
+  if (sg.length !== ok.length || !crypto.timingSafeEqual(Buffer.from(sg), Buffer.from(ok))) return null;
+  const data = JSON.parse(Buffer.from(pl, 'base64url').toString());
+  return data.exp > Date.now() / 1000 ? data : null;
+};
+const checkPassword = (pw, stored) => {
+  const [salt, hash] = stored.split(':');
+  return crypto.timingSafeEqual(Buffer.from(crypto.scryptSync(pw, salt, 32).toString('hex')), Buffer.from(hash));
+};
+
+app.post('/api/login', h(async (req, res) => {
+  const { username, password } = req.body;
+  const [u] = await q('SELECT username, full_name, role, password_hash FROM app_user WHERE username = ?', [username || '']);
+  if (!u || !checkPassword(password || '', u.password_hash)) return res.status(401).json({ error: 'Invalid username or password' });
+  res.json({ token: sign({ sub: u.username, role: u.role, name: u.full_name }), user: { name: u.full_name, role: u.role } });
+}));
+
+// ---------------- role-based access control (mirrors the roles in 05_security.sql) ----------------
+const ACCESS = {
+  admin: [{ m: '*', re: /./ }],
+  doctor: [{ m: 'GET', re: /^\/(dashboard|patients|doctors|appointments|tests|medicines|visits)/ },
+    { m: 'POST', re: /^\/visits\// }, { m: 'PATCH', re: /^\/(appointments|tests)\// }],
+  reception: [{ m: 'GET', re: /^\/(dashboard|patients|doctors|appointments)/ },
+    { m: 'POST', re: /^\/(patients|appointments)/ }, { m: 'PUT', re: /^\/patients\// }, { m: 'PATCH', re: /^\/appointments\// }],
+  billing: [{ m: 'GET', re: /^\/(dashboard|patients|appointments|bills|medicines)/ }, { m: 'POST', re: /^\/(bills|payments)/ }],
+};
+app.use('/api', (req, res, next) => {
+  if (req.path === '/login') return next();
+  const u = verifyToken((req.headers.authorization || '').replace('Bearer ', ''));
+  if (!u) return res.status(401).json({ error: 'Please sign in again' });
+  const allowed = ACCESS[u.role]?.some((r) => (r.m === '*' || r.m === req.method) && r.re.test(req.path));
+  if (!allowed) return res.status(403).json({ error: `Access denied: the ${u.role} role cannot ${req.method} ${req.path}` });
+  req.user = u;
+  next();
+});
+
 app.get('/api/dashboard', h(async (req, res) => {
   const [counts] = await q(`
     SELECT (SELECT COUNT(*) FROM patient) AS patients,
@@ -195,20 +242,21 @@ app.get('/api/patients/:id/profile', h(async (req, res) => {
   const id = req.params.id;
   const [patient] = await q('SELECT * FROM patient WHERE patient_id = ?', [id]);
   if (!patient) return res.status(404).json({ error: 'Patient not found' });
+  const clin = ['admin', 'doctor'].includes(req.user.role), bil = ['admin', 'billing'].includes(req.user.role);
   res.json({
-    patient,
-    history: await q(`SELECT a.appt_date, d.full_name AS doctor, dep.dept_name, mh.symptoms, mh.diagnosis
+    patient, access: { clinical: clin, billing: bil },
+    history: !clin ? [] : await q(`SELECT a.appt_date, d.full_name AS doctor, dep.dept_name, mh.symptoms, mh.diagnosis
       FROM medical_history mh JOIN appointment a ON a.appt_id = mh.appt_id
       JOIN doctor d ON d.doctor_id = a.doctor_id JOIN department dep ON dep.dept_id = d.dept_id
       WHERE mh.patient_id = ? ORDER BY a.appt_date DESC`, [id]),
-    tests: await q(`SELECT a.appt_date, t.test_name, o.status, o.result FROM test_order o
+    tests: !clin ? [] : await q(`SELECT a.appt_date, t.test_name, o.status, o.result FROM test_order o
       JOIN appointment a ON a.appt_id = o.appt_id JOIN diagnostic_test t ON t.test_id = o.test_id
       WHERE a.patient_id = ? ORDER BY a.appt_date DESC`, [id]),
-    meds: await q(`SELECT a.appt_date, m.med_name, pi.dosage, pi.frequency, pi.duration_days, pi.quantity
+    meds: !clin ? [] : await q(`SELECT a.appt_date, m.med_name, pi.dosage, pi.frequency, pi.duration_days, pi.quantity
       FROM prescription pr JOIN appointment a ON a.appt_id = pr.appt_id
       JOIN prescription_item pi ON pi.presc_id = pr.presc_id JOIN medicine m ON m.med_id = pi.med_id
       WHERE a.patient_id = ? ORDER BY a.appt_date DESC`, [id]),
-    bills: await q(`SELECT b.bill_id, b.bill_date, b.total_amount, b.status FROM bill b
+    bills: !bil ? [] : await q(`SELECT b.bill_id, b.bill_date, b.total_amount, b.status FROM bill b
       JOIN appointment a ON a.appt_id = b.appt_id WHERE a.patient_id = ? ORDER BY b.bill_id DESC`, [id]),
   });
 }));
@@ -296,6 +344,31 @@ app.get('/api/explain', h(async (req, res) => {
     noIndex: pick(await q(`EXPLAIN SELECT appt_time, patient_id, status FROM appointment USE INDEX () ${where}`)),
     withIndex: pick(await q(`EXPLAIN SELECT appt_time, patient_id, status FROM appointment FORCE INDEX (idx_appt_doctor_date) ${where}`)),
   });
+}));
+
+app.post('/api/appointments/:id/reschedule', h(async (req, res) => {
+  const { appt_date, appt_time } = req.body;
+  if (!appt_date || !appt_time) return res.status(400).json({ error: 'New date and time are required' });
+  await q('CALL reschedule_appointment(?,?,?)', [req.params.id, appt_date, appt_time]);
+  res.json({ message: 'Appointment rescheduled' });
+}));
+
+// atomicity demo: a transaction that fails midway is rolled back completely
+app.post('/api/demo/atomicity', h(async (req, res) => {
+  const count = async (c) => (await c.query(`SELECT (SELECT COUNT(*) FROM prescription) AS prescriptions,
+    (SELECT stock_qty FROM medicine WHERE med_id = 1) AS stock`))[0][0];
+  const c = await db.getConnection();
+  try {
+    const before = await count(c);
+    await c.beginTransaction();
+    const [r] = await c.query('INSERT INTO prescription (appt_id) VALUES (1)');
+    let trigger = null;
+    try { await c.query('INSERT INTO prescription_item (presc_id, med_id, quantity) VALUES (?, 1, 1000000)', [r.insertId]); }
+    catch (e) { trigger = e.sqlMessage || e.message; }
+    const during = await count(c);
+    await c.rollback();
+    res.json({ before, during, after: await count(c), trigger });
+  } finally { c.release(); }
 }));
 
 const port = process.env.PORT || 5000;
