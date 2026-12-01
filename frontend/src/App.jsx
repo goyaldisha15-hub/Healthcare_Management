@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 let TOKEN = '', ROLE = ''
 const can = (...r) => r.includes(ROLE)
 
 async function api(url, method = 'GET', body) {
-  const r = await fetch('/api' + url, {
+  const r = await fetch(API_BASE + '/api' + url, {
     method,
     headers: { 'Content-Type': 'application/json', ...(TOKEN && { Authorization: 'Bearer ' + TOKEN }) },
     body: body ? JSON.stringify(body) : undefined,
@@ -138,9 +139,9 @@ function PatientProfile({ id, onSaved }) {
       <h3>Patient record: {p.full_name} (ID {p.patient_id})</h3>
       <p className="muted">Date of birth {p.dob} (age {Math.floor((Date.now() - new Date(p.dob)) / 31557600000)}) · Gender {p.gender} · Registered {p.registered_on}</p>
       <form onSubmit={save}>
-        <label>Full name<input value={form.full_name} onChange={set('full_name')} required /></label>
-        <label>Phone<input value={form.phone} onChange={set('phone')} maxLength="10" required /></label>
-        <label>Blood group<input value={form.blood_group} onChange={set('blood_group')} maxLength="3" /></label>
+        <label>Full name<input value={form.full_name} onChange={set('full_name')} required pattern="[A-Za-z][A-Za-z .'-]{1,59}" title="Letters only, at least 2 characters" /></label>
+        <label>Phone<input value={form.phone} onChange={set('phone')} maxLength="10" required pattern="[6-9][0-9]{9}" title="10-digit mobile number starting with 6, 7, 8 or 9" /></label>
+        <label>Blood group<select required value={form.blood_group} onChange={set('blood_group')}><option value="">Select</option>{['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((b) => <option key={b}>{b}</option>)}</select></label>
         <label>Address<input value={form.address} onChange={set('address')} /></label>
         <button className="btn">Update record</button>
       </form>
@@ -181,11 +182,11 @@ function Patients() {
     <Page title="Patients" error={error} ready={rows}>
       <div className="card"><h3>Add a patient</h3>
         <form onSubmit={submit}>
-          <label>Full name<input value={f.full_name} onChange={set('full_name')} required /></label>
-          <label>Date of birth<input type="date" value={f.dob} onChange={set('dob')} required /></label>
+          <label>Full name<input value={f.full_name} onChange={set('full_name')} required pattern="[A-Za-z][A-Za-z .'-]{1,59}" title="Letters only, at least 2 characters" /></label>
+          <label>Date of birth<input type="date" value={f.dob} onChange={set('dob')} required max={new Date().toISOString().slice(0, 10)} /></label>
           <label>Gender<select value={f.gender} onChange={set('gender')}><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option></select></label>
-          <label>Blood group<select value={f.blood_group} onChange={set('blood_group')}><option value="">—</option>{['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((b) => <option key={b}>{b}</option>)}</select></label>
-          <label>Phone<input value={f.phone} onChange={set('phone')} maxLength="10" required /></label>
+          <label>Blood group<select required value={f.blood_group} onChange={set('blood_group')}><option value="">Select</option>{['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((b) => <option key={b}>{b}</option>)}</select></label>
+          <label>Phone<input value={f.phone} onChange={set('phone')} maxLength="10" required pattern="[6-9][0-9]{9}" title="10-digit mobile number starting with 6, 7, 8 or 9" /></label>
           <button className="btn">Add patient</button>
         </form><Msg m={m} /></div>
       <div className="card" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}><label>Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone" /></label>
@@ -202,7 +203,7 @@ function RescheduleCell({ r, onDone }) {
   const go = async () => {
     try { await api(`/appointments/${r.appt_id}/reschedule`, 'POST', { appt_date: d, appt_time: t }); onDone() } catch (err) { alert(err.message) }
   }
-  return <span className="inl"><input type="date" value={d} onChange={(e) => setD(e.target.value)} /><input type="time" value={t} onChange={(e) => setT(e.target.value)} /><button type="button" className="btn small" onClick={go}>Move</button></span>
+  return <span className="inl"><input type="date" value={d} onChange={(e) => setD(e.target.value)} /><input type="time" value={t} onChange={(e) => setT(e.target.value)} min="09:00" max="17:00" step="1800" /><button type="button" className="btn small" onClick={go}>Move</button></span>
 }
 
 function Appointments() {
@@ -234,9 +235,9 @@ function Appointments() {
         <form onSubmit={submit}>
           <label>Patient<select value={pid} onChange={set('patient_id')}>{pats?.map((p) => <option key={p.patient_id} value={p.patient_id}>{p.full_name}</option>)}</select></label>
           <label>Doctor<select value={did} onChange={set('doctor_id')}>{docs?.map((d) => <option key={d.doctor_id} value={d.doctor_id}>{d.full_name} ({d.dept_name})</option>)}</select></label>
-          <label>Date<input type="date" value={f.appt_date} onChange={set('appt_date')} required /></label>
-          <label>Time<input type="time" value={f.appt_time} onChange={set('appt_time')} required /></label>
-          <label>Reason<input value={f.reason} onChange={set('reason')} /></label>
+          <label>Date<input type="date" value={f.appt_date} onChange={set('appt_date')} required min={new Date().toISOString().slice(0, 10)} /></label>
+          <label>Time<input type="time" value={f.appt_time} onChange={set('appt_time')} required min="09:00" max="17:00" step="1800" /></label>
+          <label>Reason<input value={f.reason} onChange={set('reason')} required minLength="3" pattern="[A-Za-z][A-Za-z ,.'()-]{2,99}" title="Letters only, at least 3 characters" placeholder="e.g. Fever, Knee pain" /></label>
           <button className="btn">Book appointment</button>
         </form><Msg m={m} /></div>
       <div className="card"><h3>Track appointments</h3><form>
@@ -341,9 +342,10 @@ function ResultCell({ r, onSaved }) {
 function Consultation({ appt, onBack }) {
   const aid = appt.appt_id
   const [tests] = useLoad('/tests')
+  const [cat] = useLoad('/catalog')
   const [meds, reloadMeds] = useLoad('/medicines')
   const [v, reload, error] = useLoad(`/visits/${aid}`)
-  const [dx, setDx] = useState({ symptoms: '', diagnosis: '' })
+  const [dx, setDx] = useState({ symptoms: [], diagnosis: '' })
   const [tid, setTid] = useState('')
   const [rx, setRx] = useState({ med_id: '', quantity: '', dosage: '', frequency: '', duration_days: '' })
   const [m, setM] = useState(null)
@@ -353,7 +355,7 @@ function Consultation({ appt, onBack }) {
     catch (err) { setM({ ok: false, text: err.message }) }
   }
   return (
-    <Page title="Appointment record" error={error} ready={tests && meds && v}>
+    <Page title="Appointment record" error={error} ready={tests && meds && v && cat}>
       <button className="ghost" onClick={onBack}>← Back to appointments</button>
       <div className="card" style={{ marginTop: 14 }}><h3>Appointment #{aid}</h3>
         <p>{appt.patient} with {appt.doctor} · {appt.appt_date} {appt.appt_time} · {appt.status}</p>
@@ -361,9 +363,11 @@ function Consultation({ appt, onBack }) {
       <Msg m={m} />
       <div className="grid2">
         <div className="card"><h3>Diagnosis (medical_history)</h3>
-          <form onSubmit={send('diagnosis', dx, () => setDx({ symptoms: '', diagnosis: '' }))}>
-            <label>Symptoms<input value={dx.symptoms} onChange={(e) => setDx({ ...dx, symptoms: e.target.value })} /></label>
-            <label>Diagnosis<input value={dx.diagnosis} onChange={(e) => setDx({ ...dx, diagnosis: e.target.value })} required /></label>
+          <form onSubmit={send('diagnosis', dx, () => setDx({ symptoms: [], diagnosis: '' }))}>
+            <div className="chips"><span className="chiplabel">Symptoms (select all that apply)</span>
+              {(cat?.symptoms || []).map((s) => <button type="button" key={s} className={dx.symptoms.includes(s) ? 'chip on' : 'chip'}
+                onClick={() => setDx({ ...dx, symptoms: dx.symptoms.includes(s) ? dx.symptoms.filter((x) => x !== s) : [...dx.symptoms, s] })}>{s}</button>)}</div>
+            <label>Diagnosis<select value={dx.diagnosis} onChange={(e) => setDx({ ...dx, diagnosis: e.target.value })} required><option value="">Select diagnosis</option>{(cat?.diagnoses || []).map((d) => <option key={d}>{d}</option>)}</select></label>
             <button className="btn">Save</button></form>
           <Table rows={v?.history || []} cols={[col('Diagnosis', 'diagnosis'), col('Symptoms', 'symptoms')]} /></div>
         <div className="card"><h3>Diagnostic tests (test_order)</h3>
@@ -375,10 +379,10 @@ function Consultation({ appt, onBack }) {
       <div className="card"><h3>Prescription (prescription_item)</h3>
         <form onSubmit={send('prescribe', { ...rx, med_id: rx.med_id || meds?.[0]?.med_id }, () => setRx({ ...rx, quantity: '' }))}>
           <label>Medicine<select value={rx.med_id || meds?.[0]?.med_id} onChange={(e) => setRx({ ...rx, med_id: e.target.value })}>{meds?.map((x) => <option key={x.med_id} value={x.med_id}>{x.med_name} (stock {x.stock_qty})</option>)}</select></label>
-          <label>Quantity<input type="number" min="1" value={rx.quantity} onChange={(e) => setRx({ ...rx, quantity: e.target.value })} required /></label>
-          <label>Dosage<input value={rx.dosage} onChange={(e) => setRx({ ...rx, dosage: e.target.value })} /></label>
-          <label>Frequency<input value={rx.frequency} onChange={(e) => setRx({ ...rx, frequency: e.target.value })} /></label>
-          <label>Days<input type="number" min="1" value={rx.duration_days} onChange={(e) => setRx({ ...rx, duration_days: e.target.value })} /></label>
+          <label>Quantity<input type="number" min="1" max="200" value={rx.quantity} onChange={(e) => setRx({ ...rx, quantity: e.target.value })} required /></label>
+          <label>Dosage<select required value={rx.dosage} onChange={(e) => setRx({ ...rx, dosage: e.target.value })}><option value="">Select</option>{['1 tablet', '2 tablets', '1 capsule', '5 ml', '10 ml'].map((x) => <option key={x}>{x}</option>)}</select></label>
+          <label>Frequency<select required value={rx.frequency} onChange={(e) => setRx({ ...rx, frequency: e.target.value })}><option value="">Select</option>{['Once daily', 'Twice daily', 'Thrice daily', 'At night', 'Every 8 hours', 'As needed'].map((x) => <option key={x}>{x}</option>)}</select></label>
+          <label>Days<input type="number" min="1" max="60" required value={rx.duration_days} onChange={(e) => setRx({ ...rx, duration_days: e.target.value })} /></label>
           <button className="btn">Prescribe</button></form>
         <Table rows={v?.meds || []} cols={[col('Medicine', 'med_name'), col('Dosage', 'dosage'), col('Frequency', 'frequency'), col('Qty', 'quantity')]} /></div>
     </Page>
@@ -394,13 +398,11 @@ function AcidDemo() {
     setBusy(false)
   }
   return (
-    <div className="card"><h3>Atomicity demo (transaction rollback)</h3>
-      <p className="muted">Starts a transaction, inserts a prescription, then prescribes more medicine than the stock allows. The trigger rejects the row and the whole transaction is rolled back.</p>
+    <div className="card"><h3>Atomic update demo (no overselling)</h3>
+      <p className="muted">Creates a temporary medicine with 3 units and sends 8 prescription requests at the same time. Each request reduces stock with one atomic conditional update, so only 3 succeed and stock never goes below zero.</p>
       <button className="btn" onClick={run} disabled={busy}>Run demo</button>
       {r?.error && <p className="err">{r.error}</p>}
-      {r?.before && <>
-        <Table rows={[{ step: 'Before the transaction', ...r.before }, { step: 'Inside the transaction (after insert)', ...r.during }, { step: 'After ROLLBACK', ...r.after }]} cols={[col('Step', 'step'), col('Prescriptions', 'prescriptions'), col('Aspirin stock', 'stock')]} />
-        <p className="err">Trigger message: {r.trigger}</p></>}
+      {r?.attempts && <Table rows={[r]} cols={[col('Stock before', 'stockBefore'), col('Requests sent', 'attempts'), col('Succeeded', 'succeeded'), col('Rejected (insufficient stock)', 'rejected'), col('Stock after', 'stockAfter')]} />}
     </div>
   )
 }
