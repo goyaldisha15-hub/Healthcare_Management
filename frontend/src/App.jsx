@@ -477,6 +477,13 @@ function Doctors() {
   )
 }
 
+function UserDoctors() {
+  const [docs, , error] = useLoad('/doctors')
+  return <Page title="Doctors" error={error} ready={docs}>
+    <div className="card"><h3>Our doctors</h3><Table rows={docs || []} cols={[col('Doctor', 'full_name'), col('Department', 'dept_name')]} /></div>
+  </Page>
+}
+
 const tabs = { Dashboard, Patients, Doctors, Appointments, Billing, Medicines, Reports }
 
 const ICON = { Dashboard: '📊', Patients: '🧑', Appointments: '📅', Visits: '🩺', Billing: '💳', Medicines: '💊', Reports: '📈', Doctors: '👨‍⚕️' }
@@ -486,23 +493,29 @@ const ROLE_TABS = {
   doctor: ['Dashboard', 'Patients', 'Appointments', 'Medicines'],
   reception: ['Dashboard', 'Patients', 'Doctors', 'Appointments'],
   billing: ['Dashboard', 'Patients', 'Billing', 'Medicines'],
+  user: ['Doctors'],
 }
 
 function Login({ onLogin }) {
-  const [f, setF] = useState({ username: '', password: '' })
+  const [signup, setSignup] = useState(false)
+  const [f, setF] = useState({ username: '', fullName: '', password: '' })
   const [err, setErr] = useState('')
   const submit = async (e) => {
     e.preventDefault()
-    try { const r = await api('/login', 'POST', f); TOKEN = r.token; ROLE = r.user.role; onLogin(r.user) }
+    setErr('')
+    try { const r = await api(signup ? '/signup' : '/login', 'POST', f); TOKEN = r.token; ROLE = r.user.role; onLogin(r.user) }
     catch (x) { setErr(x.message) }
   }
   return (
     <div className="login"><form className="card" onSubmit={submit}>
-      <h2>MediTrack</h2><p className="muted">Sign in to continue</p>
+      <h2>MediTrack</h2><p className="muted">{signup ? 'Create an account to browse doctors' : 'Sign in to continue'}</p>
+      {signup && <label>Full name<input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} required autoFocus /></label>}
       <label>Username<input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} required autoFocus /></label>
-      <label>Password<input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></label>
-      <button className="btn">Sign in</button>
+      <label>Password<input type="password" minLength={signup ? 8 : undefined} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></label>
+      <button className="btn">{signup ? 'Create account' : 'Sign in'}</button>
+      <button type="button" className="ghost" onClick={() => { setSignup(!signup); setErr('') }}>{signup ? 'Back to sign in' : 'Sign up'}</button>
       {err && <p className="err">{err}</p>}
+      {!signup && <div className="demo-accounts"><strong>Demo accounts</strong><span>Admin: admin / admin123</span><span>Doctor: doctor / doctor123</span><span>Reception: reception / reception123</span><span>Billing: billing / billing123</span></div>}
     </form></div>
   )
 }
@@ -512,8 +525,9 @@ export default function App() {
   const [tab, setTab] = useState('Dashboard')
   if (!user) return <Login onLogin={setUser} />
   const names = ROLE_TABS[user.role]
-  const View = tabs[names.includes(tab) ? tab : names[0]]
-  const active = names.includes(tab) ? tab : names[0]
+  const activeTab = names.includes(tab) ? tab : names[0]
+  const View = user.role === 'user' && activeTab === 'Doctors' ? UserDoctors : tabs[activeTab]
+  const active = activeTab
   const logout = () => { TOKEN = ''; ROLE = ''; setUser(null); setTab('Dashboard') }
   return (
     <div className="layout">

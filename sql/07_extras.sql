@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS app_user (
   user_id INT AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(40) NOT NULL UNIQUE,
   full_name VARCHAR(80) NOT NULL,
-  role ENUM('admin','doctor','reception','billing') NOT NULL,
+  role ENUM('admin','doctor','reception','billing','user') NOT NULL,
   password_hash VARCHAR(200) NOT NULL
 );
 INSERT IGNORE INTO app_user (username, full_name, role, password_hash) VALUES

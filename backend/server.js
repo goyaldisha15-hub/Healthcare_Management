@@ -79,6 +79,19 @@ app.post('/api/login', h(async (req, res) => {
   if (!u || !checkPassword(String(req.body.password || ''), u.passwordHash)) throw bad('Invalid username or password', 401);
   res.json({ token: sign({ sub: u.username, role: u.role, name: u.fullName }), user: { name: u.fullName, role: u.role } });
 }));
+app.post('/api/signup', h(async (req, res) => {
+  const username = String(req.body.username || '').trim();
+  const fullName = String(req.body.fullName || '').trim();
+  const password = String(req.body.password || '');
+  if (!/^[A-Za-z0-9_.-]{3,40}$/.test(username)) throw bad('Username must be 3–40 characters (letters, numbers, ., _ or -)');
+  if (!/^[A-Za-z][A-Za-z .'-]{1,79}$/.test(fullName)) throw bad('Enter a valid full name');
+  if (password.length < 8) throw bad('Password must be at least 8 characters');
+  const salt = crypto.randomBytes(8).toString('hex');
+  const passwordHash = salt + ':' + crypto.scryptSync(password, salt, 32).toString('hex');
+  const user = { username, fullName, role: 'user', passwordHash };
+  await C('users').insertOne(user);
+  res.status(201).json({ token: sign({ sub: username, role: 'user', name: fullName }), user: { name: fullName, role: 'user' } });
+}));
 
 // ---------------- role-based access control ----------------
 const ACCESS = {
@@ -88,6 +101,7 @@ const ACCESS = {
   reception: [{ m: 'GET', re: /^\/(dashboard|patients|doctors|appointments)/ },
     { m: 'POST', re: /^\/(patients|appointments)/ }, { m: 'PUT', re: /^\/patients\// }, { m: 'PATCH', re: /^\/appointments\// }],
   billing: [{ m: 'GET', re: /^\/(dashboard|patients|appointments|bills|medicines)/ }, { m: 'POST', re: /^\/(bills|payments)/ }],
+  user: [{ m: 'GET', re: /^\/doctors$/ }],
 };
 app.use('/api', (req, res, next) => {
   if (req.path === '/login') return next();
