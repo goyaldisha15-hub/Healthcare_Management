@@ -146,7 +146,7 @@ function PatientProfile({ id, onSaved }) {
         <button className="btn">Update record</button>
       </form>
       <Msg m={m} />
-      <p className="muted">Every update is written to audit_log by the trg_patient_audit trigger.</p>
+      <p className="muted">Every update is recorded in MongoDB's auditLog collection.</p>
       {d.access.clinical && <>
       <h4>Medical history</h4>
       <Table rows={d.history} cols={[col('Date', 'appt_date'), col('Doctor', 'doctor'), col('Department', 'dept_name'), col('Symptoms', 'symptoms'), col('Diagnosis', 'diagnosis')]} />
@@ -167,12 +167,11 @@ function Patients() {
   const [rows, reload, error] = useLoad('/patients?q=' + encodeURIComponent(search))
   const [sel, setSel] = useState(null)
   const [bg, setBg] = useState('')
-  const [hist, setHist] = useState([])
   const blank = { full_name: '', dob: '', gender: 'M', blood_group: '', phone: '' }
   const [f, setF] = useState(blank)
   const [m, setM] = useState(null)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  const open = (p) => { setSel(p); api(`/patients/${p.patient_id}/history`).then(setHist) }
+  const open = (p) => setSel(p)
   const submit = async (e) => {
     e.preventDefault()
     try { const r = await api('/patients', 'POST', f); setM({ ok: true, text: r.message }); setF(blank); reload() }

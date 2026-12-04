@@ -1,121 +1,71 @@
-# MediTrack – Healthcare Management System 🏥
+# MediTrack – Healthcare Management System
 
-## About the Project
+MongoDB-based DBMS capstone project.
 
-MediTrack is a web-based Healthcare Management System developed as a DBMS Capstone Project. It helps hospitals manage their daily operations digitally through a centralized platform.
+## Stack
+- React 18 + Vite
+- Node.js + Express
+- MongoDB using the official MongoDB Node.js driver
+- Authentication with signed tokens and salted password hashing
 
-The system simplifies patient registration, doctor management, appointment scheduling, medical records, medicine inventory, diagnostic tests, billing, and payments.
+## Requirements
+- Node.js 20+
+- MongoDB Community Server running locally, or a MongoDB Atlas URI
 
-## 🚀 Key Features
+## Install and run (Windows PowerShell)
 
-- **Dashboard:** Displays hospital statistics, appointments, revenue, and reports.
-- **Patient Management:** Add, update, and manage patient information.
-- **Doctor Management:** Maintain doctor details and department information.
-- **Appointment Management:** Schedule and manage patient appointments.
-- **Medical Records:** Maintain diagnoses, prescriptions, and test results.
-- **Medicine Management:** Track medicine inventory and stock.
-- **Billing & Payments:** Manage bills, payments, and outstanding amounts.
-- **Reports:** Generate department-wise and revenue reports.
-- **Role-Based Access:** Separate access for Admin, Doctor, Reception, and Billing staff.
+Open PowerShell in the extracted `MediTrack` folder.
 
-## 🛠️ Tech Stack
-
-- **Frontend:** React.js, Vite, CSS
-- **Backend:** Node.js, Express.js
-- **Database:** MongoDB
-- **Authentication:** JWT
-- **Tools:** VS Code, Git, GitHub
-
-## 📁 Project Structure
-
-```text
-dbms_capstone/
-│
-├── backend/
-│   ├── server.js
-│   ├── seed.js
-│   ├── indexes.js
-│   └── package.json
-│
-├── frontend/
-│   ├── src/
-│   │   ├── App.jsx
-│   │   ├── App.css
-│   │   ├── index.css
-│   │   └── main.jsx
-│   └── package.json
-│
-├── package.json
-└── README.md
-```
-
-## ⚙️ Installation & Setup
-
-**1. Clone the repository**
-
-```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
-cd dbms_capstone
-```
-
-**2. Install backend dependencies**
-
-```bash
+### 1. Install all dependencies
+```powershell
 cd backend
 npm install
+Copy-Item .env.example .env
 ```
 
-**3. Configure environment variables**
-
-Create a `.env` file inside the backend folder:
-
+Edit `backend/.env` if needed:
 ```env
 PORT=5000
 MONGO_URI=mongodb://127.0.0.1:27017
 MONGO_DB=healthcare_db
-JWT_SECRET=your_secret_key
+JWT_SECRET=put-a-long-random-secret-here
 ```
 
-**4. Initialize the database**
-
-```bash
+### 2. Seed demo data
+From the `backend` folder:
+```powershell
 npm run seed
 ```
+Warning: the seed script resets/recreates the configured database. Do not run it on data you need to keep.
 
-**5. Start the backend**
-
-```bash
-npm run dev
+### 3. Start backend
+Still in `backend`:
+```powershell
+npm start
 ```
 
-**6. Start the frontend**
-
-Open another terminal:
-
-```bash
-cd frontend
+### 4. Install and start frontend
+Open a second PowerShell window:
+```powershell
+cd path\to\MediTrack\frontend
 npm install
 npm run dev
 ```
+Open the local URL printed by Vite (usually `http://localhost:5173`).
 
-Open the local URL provided by Vite (usually `http://localhost:5173`).
+## Demo logins
+| Role | Username | Password |
+|---|---|---|
+| Admin | admin | admin123 |
+| Doctor | doctor | doctor123 |
+| Reception | reception | reception123 |
+| Billing | billing | billing123 |
 
-## 🔐 Security
+Change demo passwords and JWT secret before any deployment.
 
-- Password hashing using scrypt.
-- JWT-based authentication.
-- Role-based authorization.
-- Input validation.
-- Database indexes for data consistency.
+## Health endpoint
+`GET http://localhost:5000/api/health`
 
-## 🎯 Project Objective
-
-The main objective of MediTrack is to digitize hospital management operations, reduce manual work, improve data organization, and provide an efficient healthcare management solution.
-
-## 👩‍💻 Project Information
-
-**Project Name:** MediTrack – Healthcare Management System
-
-**Project Type:** DBMS Capstone Project
-
-**Domain:** Database Management System
+## Notes
+- SQL/MySQL setup scripts and SQL credentials have been removed; MongoDB is the only configured database.
+- This is an academic demonstration. Do not enter real patient data.
