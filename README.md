@@ -1,20 +1,3 @@
-# Medical Management System
-
-A DBMS Capstone Project designed to manage healthcare operations digitally, including patient appointments, medical consultations, diagnoses, diagnostic tests, prescriptions, and medicine inventory.
-
-## Features
-
-- **Appointment Management:** Book and manage patient appointments.
-- **Consultation:** Manage doctor consultations and patient visits.
-- **Diagnosis Management:** Record and maintain patient diagnoses.
-- **Medicine Management:** View and manage medicines and stock.
-- **Restocking:** Admin-controlled medicine restocking.
-- **Diagnostic Tests:** Create test orders and manage test results.
-- **Prescription Management:** Generate and manage patient prescriptions.
-- **Role-Based Access:** Restrict selected operations based on user roles.
-
-## Project Structure
-=======
 # MediTrack – Healthcare Management System 🏥
 
 ## About the Project
@@ -44,21 +27,11 @@ The system simplifies patient registration, doctor management, appointment sched
 - **Tools:** VS Code, Git, GitHub
 
 ## 📁 Project Structure
->>>>>>> c4b65f5 (readme)
 
 ```text
 dbms_capstone/
 │
 ├── backend/
-<<<<<<< HEAD
-│   ├── indexes.js
-│   └── seed.js
-│
-├── frontend/
-│   └── src/
-│       └── App.jsx
-│
-=======
 │   ├── server.js
 │   ├── seed.js
 │   ├── indexes.js
@@ -72,51 +45,10 @@ dbms_capstone/
 │   │   └── main.jsx
 │   └── package.json
 │
-├── sql/
-├── report/
-├── setup_db.ps1
->>>>>>> c4b65f5 (readme)
 ├── package.json
 └── README.md
 ```
 
-<<<<<<< HEAD
-## Technologies Used
-
-- React.js
-- JavaScript
-- Vite
-- Backend API
-- Database Management System
-
-## Installation and Setup
-
-### 1. Clone the Repository
-
-```bash
-git clone <repository-url>
-cd dbms_capstone
-```
-
-### 2. Install Frontend Dependencies
-
-```bash
-cd frontend
-npm install
-```
-
-### 3. Configure Environment Variables
-
-Create a `.env` file inside the frontend directory:
-
-```env
-VITE_API_URL=http://localhost:5000
-```
-
-Replace the URL with your deployed backend URL when using the deployed application.
-
-### 4. Run the Frontend
-=======
 ## ⚙️ Installation & Setup
 
 **1. Clone the repository**
@@ -151,34 +83,11 @@ npm run seed
 ```
 
 **5. Start the backend**
->>>>>>> c4b65f5 (readme)
 
 ```bash
 npm run dev
 ```
 
-<<<<<<< HEAD
-### 5. Backend Setup
-
-Navigate to the backend directory, install its dependencies, and configure the required database connection and environment variables before starting the backend.
-
-## Database
-
-The project uses database-driven operations for managing:
-
-- Patient medical history
-- Test orders and results
-- Prescriptions and prescription items
-- Medicine inventory
-
-## Project Objective
-
-The objective of this project is to demonstrate the practical application of Database Management System concepts through a healthcare management application. It aims to simplify medical workflows, organize healthcare records, and manage medicine inventory efficiently.
-
-## Contributors
-
-DBMS Capstone Project
-=======
 **6. Start the frontend**
 
 Open another terminal:
